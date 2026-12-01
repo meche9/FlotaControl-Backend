@@ -146,6 +146,18 @@ export class LevantarProgramaService {
             }),
         ]);
 
+        const normalizarCodigoPunto = (cod?: string | null) =>
+            (cod || '').trim().toUpperCase().replace(/-[A-Z0-9]+$/, '');
+
+        const normalizarTextoPunto = (str?: string | null) =>
+            (str || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+
         const puntosPorCodigo = new Map<string, (typeof puntosBd)[0]>();
         const puntosPorNombre = new Map<string, (typeof puntosBd)[0]>();
         for (const p of puntosBd) {
@@ -167,6 +179,45 @@ export class LevantarProgramaService {
             }
         }
 
+        const puntosCandidatos = (codRaw: string, nomRaw: string, idClientePreferido?: string | null) => {
+            const cod = (codRaw || '').trim().toUpperCase();
+            const codBase = normalizarCodigoPunto(cod);
+            const nom = (nomRaw || '').trim().toUpperCase();
+            const nomNorm = normalizarTextoPunto(nomRaw);
+
+            const matches = puntosBd.filter((p) => {
+                const pCod = (p.codigoPuntoc || '').trim().toUpperCase();
+                const pCodBase = normalizarCodigoPunto(pCod);
+                const pNom = (p.nombreSede || '').trim().toUpperCase();
+                const pNomNorm = normalizarTextoPunto(p.nombreSede);
+
+                if (cod && pCod && (pCod === cod || pCodBase === codBase || cod.includes(pCod) || pCod.includes(cod))) {
+                    return true;
+                }
+                if (nom && pNom && (pNom === nom || pNomNorm === nomNorm || nom.includes(pNom) || pNom.includes(nom))) {
+                    return true;
+                }
+                return false;
+            });
+
+            // Ordenar priorizando: 1) Mismo cliente, 2) Coincidencia exacta de código, 3) Coincidencia exacta de nombre
+            matches.sort((a, b) => {
+                const cliA = idClientePreferido && a.idCliente === idClientePreferido ? 1 : 0;
+                const cliB = idClientePreferido && b.idCliente === idClientePreferido ? 1 : 0;
+                if (cliA !== cliB) return cliB - cliA;
+
+                const exCodA = cod && (a.codigoPuntoc || '').trim().toUpperCase() === cod ? 1 : 0;
+                const exCodB = cod && (b.codigoPuntoc || '').trim().toUpperCase() === cod ? 1 : 0;
+                if (exCodA !== exCodB) return exCodB - exCodA;
+
+                const exNomA = nom && (a.nombreSede || '').trim().toUpperCase() === nom ? 1 : 0;
+                const exNomB = nom && (b.nombreSede || '').trim().toUpperCase() === nom ? 1 : 0;
+                return exNomB - exNomA;
+            });
+
+            return matches;
+        };
+
         // 4. Mapear y formatear cada viaje con verificación de colisión
         const formattedTrips = rawTrips.map((trip: any, index: number) => {
             const nroGuia = (trip.guia_viaje || `TR-AUTO-${Date.now().toString().slice(-4)}-${index + 1}`).trim();
@@ -176,51 +227,37 @@ export class LevantarProgramaService {
 
             const codOrigen = (trip.cod_origen || '').trim().toUpperCase();
             const nomOrigen = (trip.punto_origen || '').trim().toUpperCase();
-
-            let puntoOrigenBd = codOrigen ? puntosPorCodigo.get(codOrigen) : null;
-            if (!puntoOrigenBd && codOrigen) {
-                puntoOrigenBd = puntosBd.find(
-                    (p) => p.codigoPuntoc && (p.codigoPuntoc.toUpperCase() === codOrigen || codOrigen.includes(p.codigoPuntoc.toUpperCase()))
-                );
-            }
-            if (!puntoOrigenBd && nomOrigen) {
-                puntoOrigenBd =
-                    puntosPorNombre.get(nomOrigen) ||
-                    puntosBd.find(
-                        (p) =>
-                            nomOrigen.includes(p.nombreSede.toUpperCase()) ||
-                            p.nombreSede.toUpperCase().includes(nomOrigen)
-                    );
-            }
+            const candidatosOrigen = puntosCandidatos(codOrigen, nomOrigen);
+            let puntoOrigenBd = candidatosOrigen[0] || null;
 
             const codDestino = (trip.cod_destino || '').trim().toUpperCase();
             const nomDestino = (trip.punto_destino || '').trim().toUpperCase();
-
-            let puntoDestinoBd = codDestino ? puntosPorCodigo.get(codDestino) : null;
-            if (!puntoDestinoBd && codDestino) {
-                puntoDestinoBd = puntosBd.find(
-                    (p) => p.codigoPuntoc && (p.codigoPuntoc.toUpperCase() === codDestino || codDestino.includes(p.codigoPuntoc.toUpperCase()))
-                );
-            }
-            if (!puntoDestinoBd && nomDestino) {
-                puntoDestinoBd =
-                    puntosPorNombre.get(nomDestino) ||
-                    puntosBd.find(
-                        (p) =>
-                            nomDestino.includes(p.nombreSede.toUpperCase()) ||
-                            p.nombreSede.toUpperCase().includes(nomDestino)
-                    );
-            }
+            const candidatosDestino = puntosCandidatos(codDestino, nomDestino, puntoOrigenBd?.idCliente);
+            let puntoDestinoBd = candidatosDestino[0] || null;
 
             // Código de retorno sugerido
             const nroDigitos = nroGuia.replace(/[^0-9]/g, '').slice(-4) || String(9000 + index);
             const nroRetornoSugerido = `RET-${nroDigitos}-A`;
 
-            // Verificar si existe la ruta en la tabla rutas
-            const rutaEncontrada =
+            // Verificar si existe la ruta en la tabla rutas (probando todas las combinaciones de puntos candidatos para origen y destino)
+            let rutaEncontrada =
                 puntoOrigenBd?.idPunto && puntoDestinoBd?.idPunto
-                    ? rutasPorPar.get(`${puntoOrigenBd.idPunto}_${puntoDestinoBd.idPunto}`)
+                    ? rutasPorPar.get(`${puntoOrigenBd.idPunto}_${puntoDestinoBd.idPunto}`) || null
                     : null;
+
+            if (!rutaEncontrada && candidatosOrigen.length > 0 && candidatosDestino.length > 0) {
+                outerLoop: for (const candOrig of candidatosOrigen) {
+                    for (const candDest of candidatosDestino) {
+                        const rCand = rutasPorPar.get(`${candOrig.idPunto}_${candDest.idPunto}`);
+                        if (rCand) {
+                            rutaEncontrada = rCand;
+                            puntoOrigenBd = candOrig;
+                            puntoDestinoBd = candDest;
+                            break outerLoop;
+                        }
+                    }
+                }
+            }
             const sinRuta = !rutaEncontrada;
 
             return {
@@ -555,16 +592,77 @@ export class LevantarProgramaService {
             let rutaInfo = rutasMap.get(rutaKey);
 
             if (rutaInfo === undefined) {
-                const rutaBd = await this.prisma.ruta.findFirst({
+                let rutaBd = await this.prisma.ruta.findFirst({
                     where: {
                         idPuntoOrigen,
                         idPuntoDestino,
                         activo: true,
                     },
-                    select: { idRuta: true, montoTarifa: true },
+                    select: { idRuta: true, montoTarifa: true, idPuntoOrigen: true, idPuntoDestino: true },
                 });
 
+                // Fallback si existe otro punto equivalente del mismo cliente (ej. C054 vs C054-P) que sí tiene la ruta creada
+                if (!rutaBd) {
+                    const [pOrigActual, pDestActual] = await Promise.all([
+                        this.prisma.puntoCargaDescarga.findUnique({ where: { idPunto: idPuntoOrigen } }),
+                        this.prisma.puntoCargaDescarga.findUnique({ where: { idPunto: idPuntoDestino } }),
+                    ]);
+                    const codOrigBase = (pOrigActual?.codigoPuntoc || codOrigen || '').trim().toUpperCase().replace(/-[A-Z0-9]+$/, '');
+                    const codDestBase = (pDestActual?.codigoPuntoc || codDestino || '').trim().toUpperCase().replace(/-[A-Z0-9]+$/, '');
+                    const nomOrigClean = (pOrigActual?.nombreSede || nomOrigen || '').trim();
+                    const nomDestClean = (pDestActual?.nombreSede || nomDestino || '').trim();
+
+                    const rutasCliente = await this.prisma.ruta.findMany({
+                        where: { activo: true },
+                        include: { puntoOrigen: true, puntoDestino: true },
+                    });
+
+                    const normTxt = (s?: string | null) =>
+                        (s || '')
+                            .toLowerCase()
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '')
+                            .replace(/[^a-z0-9\s]/g, ' ')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+
+                    const coincidePto = (pRuta: any, idPto: string, codBase: string, nomClean: string) => {
+                        if (!pRuta) return false;
+                        if (pRuta.idPunto === idPto) return true;
+                        const rCodBase = (pRuta.codigoPuntoc || '').trim().toUpperCase().replace(/-[A-Z0-9]+$/, '');
+                        if (codBase && rCodBase && codBase === rCodBase) return true;
+                        const nA = normTxt(nomClean);
+                        const nB = normTxt(pRuta.nombreSede);
+                        if (nA && nB && (nA === nB || nA.includes(nB) || nB.includes(nA))) return true;
+                        return false;
+                    };
+
+                    const candidata =
+                        rutasCliente.find(
+                            (r) =>
+                                r.idCliente === idCliente &&
+                                coincidePto(r.puntoOrigen, idPuntoOrigen, codOrigBase, nomOrigClean) &&
+                                coincidePto(r.puntoDestino, idPuntoDestino, codDestBase, nomDestClean)
+                        ) ||
+                        rutasCliente.find(
+                            (r) =>
+                                coincidePto(r.puntoOrigen, idPuntoOrigen, codOrigBase, nomOrigClean) &&
+                                coincidePto(r.puntoDestino, idPuntoDestino, codDestBase, nomDestClean)
+                        );
+
+                    if (candidata) {
+                        rutaBd = {
+                            idRuta: candidata.idRuta,
+                            montoTarifa: candidata.montoTarifa,
+                            idPuntoOrigen: candidata.idPuntoOrigen,
+                            idPuntoDestino: candidata.idPuntoDestino,
+                        };
+                    }
+                }
+
                 if (rutaBd) {
+                    if (rutaBd.idPuntoOrigen) idPuntoOrigen = rutaBd.idPuntoOrigen;
+                    if (rutaBd.idPuntoDestino) idPuntoDestino = rutaBd.idPuntoDestino;
                     rutaInfo = {
                         idRuta: rutaBd.idRuta,
                         tarifa: Number(rutaBd.montoTarifa || 0.0),
@@ -635,6 +733,7 @@ export class LevantarProgramaService {
                     montoAnticipoConductor: 0.0,
                     montoGasoil: 0.0,
                     estadoFacturacion: 'Sin_Facturar',
+                    fechaFacturacion: null,
                     estadoOrden: 'Programado',
                     fisico: Boolean(trip.fisico ?? false),
                     observaciones: (() => {
@@ -650,6 +749,7 @@ export class LevantarProgramaService {
                     nroTransporte: true,
                     estadoOrden: true,
                     estadoFacturacion: true,
+                    fechaFacturacion: true,
                     montoFleteCliente: true,
                     montoGasoil: true,
                     fechaProgramadaCarga: true,
@@ -746,6 +846,8 @@ export class LevantarProgramaService {
                         razonSocial: true,
                         nombreComercial: true,
                         rif: true,
+                        porcentajeTab: true,
+                        porcentaje241: true,
                     },
                 },
                 puntoOrigen: true,
@@ -1179,6 +1281,7 @@ export class LevantarProgramaService {
                 montoAnticipoConductor: 0,
                 montoGasoil: 0,
                 estadoFacturacion: 'Sin_Facturar',
+                fechaFacturacion: null,
                 estadoOrden: 'Programado',
                 fisico: false,
                 observaciones: finalObs,
@@ -1337,6 +1440,7 @@ export class LevantarProgramaService {
         recargos: Array<{
             idViajeRecargo?: string;
             idRecargo?: string | null;
+            idProformaRecargo?: string | null;
             concepto?: string;
             monto: number | string;
             moneda?: 'Bs' | 'USD';
@@ -1350,11 +1454,41 @@ export class LevantarProgramaService {
 
         const viaje = await this.prisma.guiaViaje.findUnique({
             where: { idOrden },
-            include: { ruta: true },
+            include: { ruta: true, puntoOrigen: true, puntoDestino: true },
         });
 
         if (!viaje) {
             throw new HttpException('Orden de viaje no encontrada', HttpStatus.NOT_FOUND);
+        }
+
+        // Asegurar que la ruta vinculada en guias_viajes coincida con el origen y destino del viaje
+        const esRetorno = (viaje.observaciones || '').trim().startsWith('[RETORNO_DE:');
+        const coincideRutaDirecta =
+            viaje.ruta &&
+            viaje.ruta.idPuntoOrigen === viaje.idPuntoOrigen &&
+            viaje.ruta.idPuntoDestino === viaje.idPuntoDestino;
+        const coincideRutaInversa =
+            esRetorno &&
+            viaje.ruta &&
+            viaje.ruta.idPuntoOrigen === viaje.idPuntoDestino &&
+            viaje.ruta.idPuntoDestino === viaje.idPuntoOrigen;
+
+        let idRutaEfectiva = viaje.idRuta;
+        if (!coincideRutaDirecta && !coincideRutaInversa) {
+            const rutaExacta = await this.prisma.ruta.findFirst({
+                where: {
+                    idPuntoOrigen: esRetorno ? viaje.idPuntoDestino : viaje.idPuntoOrigen,
+                    idPuntoDestino: esRetorno ? viaje.idPuntoOrigen : viaje.idPuntoDestino,
+                },
+                orderBy: { activo: 'desc' },
+            });
+            if (rutaExacta) {
+                idRutaEfectiva = rutaExacta.idRuta;
+                await this.prisma.guiaViaje.update({
+                    where: { idOrden },
+                    data: { idRuta: idRutaEfectiva },
+                });
+            }
         }
 
         return await this.prisma.$transaction(async (tx) => {
@@ -1368,22 +1502,22 @@ export class LevantarProgramaService {
                     let idRecargoToUse = r.idRecargo || null;
                     const montoVal = Number(r.monto) || 0;
 
-                    // Verificar si idRecargoToUse existe en rutas_recargos (ya que puede provenir de recargos_generales)
+                    // Verificar si idRecargoToUse existe en rutas_recargos y pertenece a la ruta del viaje
                     if (idRecargoToUse) {
                         const existeEnRuta = await tx.rutaRecargo.findUnique({
                             where: { idRecargo: idRecargoToUse },
-                            select: { idRecargo: true },
+                            select: { idRecargo: true, idRuta: true },
                         });
-                        if (!existeEnRuta) {
+                        if (!existeEnRuta || (idRutaEfectiva && existeEnRuta.idRuta !== idRutaEfectiva)) {
                             idRecargoToUse = null;
                         }
                     }
 
-                    // Si se suministró concepto y no existe aún en rutas_recargos, buscar o vincular en rutas_recargos
-                    if (!idRecargoToUse && r.concepto && r.concepto.trim() && viaje.idRuta) {
+                    // Si se suministró concepto y no existe aún en rutas_recargos para la ruta efectiva, buscar o vincular en rutas_recargos
+                    if (!idRecargoToUse && r.concepto && r.concepto.trim() && idRutaEfectiva) {
                         let rutaRec = await tx.rutaRecargo.findFirst({
                             where: {
-                                idRuta: viaje.idRuta,
+                                idRuta: idRutaEfectiva,
                                 concepto: { equals: r.concepto.trim() },
                             },
                         });
@@ -1391,7 +1525,7 @@ export class LevantarProgramaService {
                         if (!rutaRec) {
                             rutaRec = await tx.rutaRecargo.create({
                                 data: {
-                                    idRuta: viaje.idRuta,
+                                    idRuta: idRutaEfectiva,
                                     concepto: r.concepto.trim(),
                                     tipoCalculo: 'Monto_Fijo',
                                     valor: montoVal,
@@ -1406,6 +1540,7 @@ export class LevantarProgramaService {
                         data: {
                             idOrden,
                             idRecargo: idRecargoToUse,
+                            idProformaRecargo: r.idProformaRecargo || null,
                             monto: montoVal,
                             estado: r.estado || 'Pendiente',
                             observaciones: r.observaciones ? String(r.observaciones).trim() : null,

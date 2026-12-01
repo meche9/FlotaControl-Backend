@@ -126,8 +126,10 @@ export class LevantarProgramaController {
             recargos: Array<{
                 idViajeRecargo?: string;
                 idRecargo?: string | null;
+                idProformaRecargo?: string | null;
                 concepto?: string;
                 monto: number | string;
+                moneda?: 'Bs' | 'USD';
                 observaciones?: string | null;
                 estado?: 'Pendiente' | 'Procesado' | 'Rechazado';
             }>;

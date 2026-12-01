@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsEmail, IsNotEmpty, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsEmail, IsNotEmpty, MaxLength, IsNumber, Min, Max } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateClienteDto {
     @IsString()
@@ -35,4 +36,18 @@ export class CreateClienteDto {
     @IsNotEmpty({ message: 'El email de facturación es obligatorio' })
     @MaxLength(100, { message: 'El email no puede exceder los 100 caracteres' })
     emailFacturacion: string;
+
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 }, { message: 'El porcentaje TAB debe ser un número válido con máximo 2 decimales' })
+    @Min(0, { message: 'El porcentaje TAB no puede ser negativo' })
+    @Max(100, { message: 'El porcentaje TAB no puede exceder el 100%' })
+    porcentajeTab?: number;
+
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 }, { message: 'El porcentaje 241 debe ser un número válido con máximo 2 decimales' })
+    @Min(0, { message: 'El porcentaje 241 no puede ser negativo' })
+    @Max(100, { message: 'El porcentaje 241 no puede exceder el 100%' })
+    porcentaje241?: number;
 }

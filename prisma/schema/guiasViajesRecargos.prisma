@@ -16,9 +16,12 @@ model GuiaViajeRecargo {
   fechaCreacion      DateTime @default(now()) @map("fecha_creacion")
   fechaActualizacion DateTime @default(now()) @updatedAt @map("fecha_actualizacion")
 
-  orden           GuiaViaje        @relation(fields: [idOrden], references: [idOrden], onDelete: Cascade, onUpdate: Cascade)
-  recargo         RutaRecargo?     @relation(fields: [idRecargo], references: [idRecargo], onDelete: SetNull, onUpdate: Restrict)
-  proformaRecargo ProformaRecargo? @relation(fields: [idProformaRecargo], references: [idProformaRecargo], onDelete: SetNull, onUpdate: Restrict)
+  orden           GuiaViaje        @relation(fields: [idOrden], references: [idOrden], onDelete: Cascade, onUpdate: Cascade, map: "guias_viajes_recargos_id_orden_fkey")
+  recargo         RutaRecargo?     @relation(fields: [idRecargo], references: [idRecargo], onDelete: SetNull, onUpdate: Restrict, map: "guias_viajes_recargos_id_recargo_fkey")
+  proformaRecargo ProformaRecargo? @relation(fields: [idProformaRecargo], references: [idProformaRecargo], onDelete: SetNull, onUpdate: Restrict, map: "guias_viajes_recargos_id_proforma_recargo_fkey")
 
+  @@index([idOrden], map: "guias_viajes_recargos_id_orden_fkey")
+  @@index([idRecargo], map: "guias_viajes_recargos_id_recargo_fkey")
+  @@index([idProformaRecargo], map: "guias_viajes_recargos_id_proforma_recargo_fkey")
   @@map("guias_viajes_recargos")
 }

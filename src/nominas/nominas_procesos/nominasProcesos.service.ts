@@ -185,6 +185,18 @@ export class NominasProcesosService {
         };
     }
 
+    // 2d. Listar histórico de tasas de cambio BCV (tabla tasas_cambio_bcv)
+    async listarTasasCambio() {
+        const tasas = await this.prisma.tasaCambioBcv.findMany({
+            where: { monedaOrigen: 'USD' },
+            orderBy: [{ fechaValor: 'desc' }, { createdAt: 'desc' }],
+        });
+        return tasas.map((item) => ({
+            tasa: Number(item.tasa.toString()),
+            fechaTasa: item.fechaValor ? item.fechaValor.toISOString().slice(0, 10) : null,
+        }));
+    }
+
     // 3. Listar procesos con filtros opcionales
     async findAll(options?: { idCodnomina?: string; soloAbiertos?: boolean }) {
         const where: Prisma.NominaProcesoWhereInput = {};

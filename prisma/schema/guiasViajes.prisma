@@ -15,7 +15,7 @@ enum GuiaOrdenEstado {
 
 model GuiaViaje {
   idOrden          String  @id @default(uuid()) @map("id_orden") @db.VarChar(36)
-  nroTransporte    String? @unique @map("nro_transporte") @db.VarChar(30)
+  nroTransporte    String? @unique(map: "guias_viajes_nro_transporte_key") @map("nro_transporte") @db.VarChar(30)
   idCliente        String  @map("id_cliente") @db.VarChar(36)
   idRuta           String  @map("id_ruta") @db.VarChar(36)
   idPuntoOrigen    String  @map("id_punto_origen") @db.VarChar(36)
@@ -32,25 +32,35 @@ model GuiaViaje {
   moneda                 String          @default("USD") @db.VarChar(10)
   montoFleteCliente      Decimal         @map("monto_flete_cliente") @db.Decimal(12, 2)
   montoAnticipoConductor Decimal         @default(0.00) @map("monto_anticipo_conductor") @db.Decimal(12, 2)
-  montoGasoil            Decimal?        @default(0.00) @map("monto_gasoil") @db.Decimal(12, 2)
   estadoFacturacion      GuiaFacturacion @default(Sin_Facturar) @map("estado_facturacion")
+  /// Fecha y hora en que se factura la guía de viaje
+  fechaFacturacion       DateTime?       @map("fecha_facturacion")
   estadoOrden            GuiaOrdenEstado @default(Programado) @map("estado_orden")
-  fisico                 Boolean         @default(false) @map("fisico")
   observaciones          String?         @db.Text
 
   fechaCreacion      DateTime @default(now()) @map("fecha_creacion")
   fechaActualizacion DateTime @default(now()) @updatedAt @map("fecha_actualizacion")
+  fisico             Boolean  @default(false) @map("fisico")
+  montoGasoil        Decimal? @default(0.00) @map("monto_gasoil") @db.Decimal(12, 2)
 
-  cliente        Cliente            @relation(fields: [idCliente], references: [idCliente], onDelete: Restrict)
-  ruta           Ruta               @relation(fields: [idRuta], references: [idRuta], onDelete: Restrict)
-  puntoOrigen    PuntoCargaDescarga @relation("GuiaOrigen", fields: [idPuntoOrigen], references: [idPunto], onDelete: Restrict)
-  puntoDestino   PuntoCargaDescarga @relation("GuiaDestino", fields: [idPuntoDestino], references: [idPunto], onDelete: Restrict)
-  vehiculoMotriz Vehicle?           @relation("GuiaMotriz", fields: [idVehiculoMotriz], references: [idVehiculo], onDelete: Restrict)
-  acoplado       Vehicle?           @relation("GuiaAcoplado", fields: [idAcoplado], references: [idVehiculo], onDelete: Restrict)
-  conductor      Conductor?         @relation(fields: [idConductor], references: [idConductor], onDelete: Restrict)
+  cliente        Cliente            @relation(fields: [idCliente], references: [idCliente], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_cliente_fkey")
+  ruta           Ruta               @relation(fields: [idRuta], references: [idRuta], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_ruta_fkey")
+  puntoOrigen    PuntoCargaDescarga @relation("GuiaOrigen", fields: [idPuntoOrigen], references: [idPunto], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_punto_origen_fkey")
+  puntoDestino   PuntoCargaDescarga @relation("GuiaDestino", fields: [idPuntoDestino], references: [idPunto], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_punto_destino_fkey")
+  vehiculoMotriz Vehicle?           @relation("GuiaMotriz", fields: [idVehiculoMotriz], references: [idVehiculo], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_vehiculo_motriz_fkey")
+  acoplado       Vehicle?           @relation("GuiaAcoplado", fields: [idAcoplado], references: [idVehiculo], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_acoplado_fkey")
+  conductor      Conductor?         @relation(fields: [idConductor], references: [idConductor], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_conductor_fkey")
 
   proformaDetalles    ProformaDetalle[]
   guiasViajesRecargos GuiaViajeRecargo[]
 
+  @@index([idCliente], map: "guias_viajes_id_cliente_fkey")
+  @@index([idRuta], map: "guias_viajes_id_ruta_fkey")
+  @@index([idPuntoOrigen], map: "guias_viajes_id_punto_origen_fkey")
+  @@index([idPuntoDestino], map: "guias_viajes_id_punto_destino_fkey")
+  @@index([idVehiculoMotriz], map: "guias_viajes_id_vehiculo_motriz_fkey")
+  @@index([idAcoplado], map: "guias_viajes_id_acoplado_fkey")
+  @@index([idConductor], map: "guias_viajes_id_conductor_fkey")
+  @@index([fechaFacturacion], map: "idx_guias_viajes_fecha_facturacion")
   @@map("guias_viajes")
 }

@@ -7,6 +7,10 @@ model Cliente {
   telefonoContacto   String   @map("telefono_contacto") @db.VarChar(30)
   personaContacto    String   @map("persona_contacto") @db.VarChar(255)
   emailFacturacion   String   @map("email_facturacion") @db.VarChar(100)
+  /// Porcentaje TAB asociado al cliente
+  porcentajeTab      Decimal  @default(0.00) @map("porcentaje_tab") @db.Decimal(12, 2)
+  /// Porcentaje 241 asociado al cliente
+  porcentaje241      Decimal  @default(0.00) @map("porcentaje_241") @db.Decimal(12, 2)
   fechaCreacion      DateTime @default(now()) @map("fecha_creacion")
   fechaActualizacion DateTime @default(now()) @updatedAt @map("fecha_actualizacion")
 

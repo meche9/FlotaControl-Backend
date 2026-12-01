@@ -38,6 +38,11 @@ export class NominasProcesosController {
         return await this.nominasProcesosService.obtenerUltimaTasaCambio();
     }
 
+    @Get('tasas-bcv')
+    async listarTasasBcv() {
+        return await this.nominasProcesosService.listarTasasCambio();
+    }
+
     @Get()
     async findAll(
         @Query('idCodnomina') idCodnomina?: string,
