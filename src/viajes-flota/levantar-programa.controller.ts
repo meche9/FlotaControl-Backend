@@ -109,6 +109,11 @@ export class LevantarProgramaController {
         return await this.levantarProgramaService.actualizarViajeRetorno(body);
     }
 
+    @Delete('retorno/:idOrden')
+    async eliminarViajeRetorno(@Param('idOrden') idOrden: string) {
+        return await this.levantarProgramaService.eliminarViajeRetorno(idOrden);
+    }
+
     @Get('recargos-catalogo')
     async getCatalogoRecargos(@Query('idRuta') idRuta?: string) {
         return await this.levantarProgramaService.getCatalogoRecargos(idRuta);
@@ -167,6 +172,24 @@ export class LevantarProgramaController {
             body.montoAnticipoConductor,
             body.moneda,
             body.montoGasoil,
+        );
+    }
+
+    @Patch('actualizar-facturacion')
+    async actualizarFacturacion(
+        @Body()
+        body: {
+            idOrden: string;
+            estadoFacturacion?: 'Sin_Facturar' | 'Facturado' | 'Cobrado';
+            fechaFacturacion?: string | null;
+            nroFactura?: string | null;
+        },
+    ) {
+        return await this.levantarProgramaService.actualizarFacturacion(
+            body.idOrden,
+            body.estadoFacturacion,
+            body.fechaFacturacion,
+            body.nroFactura,
         );
     }
 

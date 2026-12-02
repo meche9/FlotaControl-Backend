@@ -35,6 +35,8 @@ model GuiaViaje {
   estadoFacturacion      GuiaFacturacion @default(Sin_Facturar) @map("estado_facturacion")
   /// Fecha y hora en que se factura la guía de viaje
   fechaFacturacion       DateTime?       @map("fecha_facturacion")
+  /// Número de factura asociada a la guía de viaje
+  nroFactura             String?         @map("nro_factura") @db.VarChar(40)
   estadoOrden            GuiaOrdenEstado @default(Programado) @map("estado_orden")
   observaciones          String?         @db.Text
 
@@ -62,5 +64,6 @@ model GuiaViaje {
   @@index([idAcoplado], map: "guias_viajes_id_acoplado_fkey")
   @@index([idConductor], map: "guias_viajes_id_conductor_fkey")
   @@index([fechaFacturacion], map: "idx_guias_viajes_fecha_facturacion")
+  @@index([nroFactura], map: "idx_guias_viajes_nro_factura")
   @@map("guias_viajes")
 }

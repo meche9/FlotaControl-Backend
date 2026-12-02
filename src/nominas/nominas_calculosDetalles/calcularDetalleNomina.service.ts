@@ -22,7 +22,7 @@ export class CalcularDetalleNominaService {
         return Number(valor.toFixed(2));
     }
 
-    private toNumber(val: Prisma.Decimal | number | null | undefined): number {
+    private toNumber(val: Prisma.Decimal | number | string | null | undefined): number {
         if (val === null || val === undefined) return 0;
         return typeof val === 'number' ? val : Number(val.toString());
     }
@@ -91,13 +91,29 @@ export class CalcularDetalleNominaService {
                 }
 
                 // 2. Deducciones activas configuradas para este tipo de nómina
-                const deduccionesReglas = await tx.nominaDeduccion.findMany({
-                    where: {
-                        idNomina: proceso.idCodnomina,
-                        activo: true,
-                    },
-                    orderBy: { createdAt: 'asc' },
-                });
+                const deduccionesReglas = await tx.$queryRaw<
+                    Array<{
+                        idDeducciones: string;
+                        idNomina: string;
+                        descripcion: string;
+                        tipocalculo: string;
+                        valor: Prisma.Decimal | number | string;
+                        moneda: string;
+                        activo: number | boolean;
+                    }>
+                >`
+                    SELECT
+                        id_deducciones AS idDeducciones,
+                        id_nomina AS idNomina,
+                        descripcion,
+                        CAST(tipocalculo AS CHAR) AS tipocalculo,
+                        valor,
+                        moneda,
+                        activo
+                    FROM nominas_deducciones
+                    WHERE activo = 1 AND id_nomina = ${proceso.idCodnomina}
+                    ORDER BY created_at ASC
+                `;
 
                 // 3. Buscar guías de viaje entregadas dentro del rango del proceso
                 const fechaDesde = new Date(proceso.fechaInicioP);
@@ -141,6 +157,7 @@ export class CalcularDetalleNominaService {
                                 cedulaIdentidad: true,
                                 nombres: true,
                                 apellidos: true,
+                                alicuotaIslr: true,
                             },
                         },
                         guiasViajesRecargos: {
@@ -299,12 +316,19 @@ export class CalcularDetalleNominaService {
                     );
                     let totalDeduccionesReglas = 0;
 
+                    const alicuotaIslrConductor = this.toNumber(
+                        viajesConductor[0]?.conductor?.alicuotaIslr,
+                    );
+
                     for (const regla of deduccionesReglas) {
                         const valorRegla = this.toNumber(regla.valor);
+                        const tipoRegla = String(regla.tipocalculo || '').toUpperCase();
                         const montoDed =
-                            regla.tipocalculo === NominaDeduccionTipoCalculo.porcentaje
-                                ? this.redondear((baseDevengada * valorRegla) / 100)
-                                : this.redondear(valorRegla);
+                            tipoRegla === 'ISLR' || tipoRegla === 'ISRL'
+                                ? this.redondear((baseDevengada * alicuotaIslrConductor) / 100)
+                                : tipoRegla === 'PORCENTAJE'
+                                    ? this.redondear((baseDevengada * valorRegla) / 100)
+                                    : this.redondear(valorRegla);
 
                         totalDeduccionesReglas = this.redondear(
                             totalDeduccionesReglas + montoDed,

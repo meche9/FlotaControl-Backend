@@ -97,6 +97,14 @@ export class UpdateConductorDto extends PartialType(CreateConductorDto) {
   @Transform(emptyToNull)
   pagoMovil?: string;
 
+  @Transform(({ value }) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return 0;
+    const num = Number(value);
+    return isNaN(num) ? value : num;
+  })
+  alicuotaIslr?: number;
+
   @Transform(emptyToUndefined)
   estado?: ConductorEstado;
 

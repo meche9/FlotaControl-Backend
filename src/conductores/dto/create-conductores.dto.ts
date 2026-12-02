@@ -2,12 +2,14 @@ import {
   IsString,
   IsOptional,
   IsInt,
+  IsNumber,
   IsEmail,
   IsDateString,
   IsEnum,
   IsNotEmpty,
   MaxLength,
   Min,
+  Max,
   IsUUID,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
@@ -185,6 +187,17 @@ export class CreateConductorDto {
   @IsString()
   @MaxLength(30)
   pagoMovil?: string;
+
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @Type(() => Number)
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'La alícuota ISLR debe ser un número válido con máximo 2 decimales' },
+  )
+  @Min(0, { message: 'La alícuota ISLR no puede ser negativa' })
+  @Max(100, { message: 'La alícuota ISLR no puede exceder el 100%' })
+  alicuotaIslr?: number;
 
   @IsOptional()
   @Transform(emptyToUndefined)

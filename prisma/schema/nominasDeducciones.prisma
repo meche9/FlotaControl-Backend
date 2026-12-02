@@ -1,6 +1,7 @@
 enum NominaDeduccionTipoCalculo {
   monto_fijo
   porcentaje
+  ISLR
 }
 
 model NominaDeduccion {

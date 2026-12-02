@@ -734,6 +734,7 @@ export class LevantarProgramaService {
                     montoGasoil: 0.0,
                     estadoFacturacion: 'Sin_Facturar',
                     fechaFacturacion: null,
+                    nroFactura: null,
                     estadoOrden: 'Programado',
                     fisico: Boolean(trip.fisico ?? false),
                     observaciones: (() => {
@@ -750,6 +751,7 @@ export class LevantarProgramaService {
                     estadoOrden: true,
                     estadoFacturacion: true,
                     fechaFacturacion: true,
+                    nroFactura: true,
                     montoFleteCliente: true,
                     montoGasoil: true,
                     fechaProgramadaCarga: true,
@@ -1097,6 +1099,74 @@ export class LevantarProgramaService {
     }
 
     /**
+     * Actualiza el estado de facturación, la fecha de facturación y el número de factura de una orden de viaje en guias_viajes.
+     */
+    async actualizarFacturacion(
+        idOrden: string,
+        estadoFacturacion: 'Sin_Facturar' | 'Facturado' | 'Cobrado' = 'Facturado',
+        fechaFacturacion?: string | null,
+        nroFactura?: string | null,
+    ) {
+        if (!idOrden) {
+            throw new HttpException('idOrden es requerido', HttpStatus.BAD_REQUEST);
+        }
+
+        const estadosValidos = ['Sin_Facturar', 'Facturado', 'Cobrado'] as const;
+        const estadoFinal = estadosValidos.includes(estadoFacturacion as any)
+            ? estadoFacturacion
+            : 'Facturado';
+
+        const guia = await this.prisma.guiaViaje.findUnique({
+            where: { idOrden },
+            select: { idOrden: true },
+        });
+
+        if (!guia) {
+            throw new HttpException(`La orden de viaje con ID '${idOrden}' no existe.`, HttpStatus.NOT_FOUND);
+        }
+
+        let fechaFinal: Date | null = null;
+        let nroFacturaFinal: string | null = null;
+        if (estadoFinal === 'Sin_Facturar') {
+            fechaFinal = null;
+            nroFacturaFinal = null;
+        } else {
+            if (!fechaFacturacion || !String(fechaFacturacion).trim()) {
+                throw new HttpException('La fecha de facturación es obligatoria.', HttpStatus.BAD_REQUEST);
+            }
+            const raw = String(fechaFacturacion).trim();
+            const matchYmd = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (matchYmd) {
+                fechaFinal = new Date(`${raw}T12:00:00.000Z`);
+            } else {
+                fechaFinal = new Date(raw);
+            }
+
+            if (isNaN(fechaFinal.getTime())) {
+                throw new HttpException('La fecha de facturación proporcionada no es válida.', HttpStatus.BAD_REQUEST);
+            }
+
+            const nroLimpio = nroFactura ? String(nroFactura).trim() : '';
+            if (!nroLimpio) {
+                throw new HttpException('El número de factura es obligatorio.', HttpStatus.BAD_REQUEST);
+            }
+            if (nroLimpio.length > 40) {
+                throw new HttpException('El número de factura no puede exceder los 40 caracteres.', HttpStatus.BAD_REQUEST);
+            }
+            nroFacturaFinal = nroLimpio;
+        }
+
+        return await this.prisma.guiaViaje.update({
+            where: { idOrden },
+            data: {
+                estadoFacturacion: estadoFinal,
+                fechaFacturacion: fechaFinal,
+                nroFactura: nroFacturaFinal,
+            },
+        });
+    }
+
+    /**
      * Asigna o actualiza recursos (vehículo motriz / chuto, acoplado / batea, conductor) a un viaje.
      */
     async asignarRecursos(body: {
@@ -1282,6 +1352,7 @@ export class LevantarProgramaService {
                 montoGasoil: 0,
                 estadoFacturacion: 'Sin_Facturar',
                 fechaFacturacion: null,
+                nroFactura: null,
                 estadoOrden: 'Programado',
                 fisico: false,
                 observaciones: finalObs,
@@ -1411,6 +1482,83 @@ export class LevantarProgramaService {
                 guiasViajesRecargos: { include: { recargo: true } },
             },
         });
+    }
+
+    /**
+     * Elimina una plancha de retorno de guias_viajes siempre y cuando no esté facturada/cobrada
+     * ni asociada a una proforma o a otra plancha dependiente.
+     */
+    async eliminarViajeRetorno(idOrden: string) {
+        if (!idOrden || !idOrden.trim()) {
+            throw new HttpException('idOrden es requerido', HttpStatus.BAD_REQUEST);
+        }
+
+        const guiaPlancha = await this.prisma.guiaViaje.findUnique({
+            where: { idOrden },
+            include: {
+                proformaDetalles: {
+                    select: { idProforma: true },
+                },
+            },
+        });
+
+        if (!guiaPlancha) {
+            throw new HttpException('La plancha de retorno no existe.', HttpStatus.NOT_FOUND);
+        }
+
+        const obsTrim = (guiaPlancha.observaciones || '').trimStart();
+        const esPlancha = /^\[RETORNO(_DE:[^\]]+)?\]/i.test(obsTrim);
+        if (!esPlancha) {
+            throw new HttpException(
+                'Solo se pueden eliminar guías registradas como plancha de retorno.',
+                HttpStatus.BAD_REQUEST,
+            );
+        }
+
+        const yaFacturada =
+            guiaPlancha.estadoFacturacion === 'Facturado' ||
+            guiaPlancha.estadoFacturacion === 'Cobrado' ||
+            Boolean(guiaPlancha.fechaFacturacion) ||
+            Boolean(guiaPlancha.nroFactura);
+
+        if (yaFacturada) {
+            throw new HttpException(
+                'No se puede eliminar una plancha que ya se encuentra facturada o cobrada.',
+                HttpStatus.BAD_REQUEST,
+            );
+        }
+
+        if (guiaPlancha.proformaDetalles && guiaPlancha.proformaDetalles.length > 0) {
+            throw new HttpException(
+                'No se puede eliminar la plancha porque ya está asociada a una proforma.',
+                HttpStatus.BAD_REQUEST,
+            );
+        }
+
+        const planchasHijas = await this.prisma.guiaViaje.count({
+            where: {
+                observaciones: {
+                    startsWith: `[RETORNO_DE:${idOrden}]`,
+                },
+            },
+        });
+
+        if (planchasHijas > 0) {
+            throw new HttpException(
+                'No se puede eliminar la plancha porque tiene planchas adicionales asociadas. Elimine primero las planchas adicionales.',
+                HttpStatus.BAD_REQUEST,
+            );
+        }
+
+        await this.prisma.guiaViaje.delete({
+            where: { idOrden },
+        });
+
+        return {
+            success: true,
+            idOrden,
+            nroTransporte: guiaPlancha.nroTransporte,
+        };
     }
 
     /**

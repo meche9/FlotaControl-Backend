@@ -164,13 +164,56 @@ export class NominasProcesosService {
 
     // 2b. Listar deducciones activas (tabla nominas_deducciones)
     async listarDeducciones(idNomina?: string) {
-        return await this.prisma.nominaDeduccion.findMany({
-            where: {
-                activo: true,
-                ...(idNomina ? { idNomina: idNomina.trim().toUpperCase() } : {}),
-            },
-            orderBy: { createdAt: 'asc' },
-        });
+        const idNorm = idNomina ? idNomina.trim().toUpperCase() : null;
+        type DeduccionRow = {
+            idDeducciones: string;
+            idNomina: string;
+            descripcion: string;
+            tipocalculo: string;
+            valor: Prisma.Decimal | number | string;
+            moneda: string;
+            activo: number | boolean;
+            createdAt: Date;
+            updatedAt: Date;
+        };
+
+        const rows = idNorm
+            ? await this.prisma.$queryRaw<DeduccionRow[]>`
+                SELECT
+                    id_deducciones AS idDeducciones,
+                    id_nomina AS idNomina,
+                    descripcion,
+                    CAST(tipocalculo AS CHAR) AS tipocalculo,
+                    valor,
+                    moneda,
+                    activo,
+                    created_at AS createdAt,
+                    updated_at AS updatedAt
+                FROM nominas_deducciones
+                WHERE activo = 1 AND id_nomina = ${idNorm}
+                ORDER BY created_at ASC
+            `
+            : await this.prisma.$queryRaw<DeduccionRow[]>`
+                SELECT
+                    id_deducciones AS idDeducciones,
+                    id_nomina AS idNomina,
+                    descripcion,
+                    CAST(tipocalculo AS CHAR) AS tipocalculo,
+                    valor,
+                    moneda,
+                    activo,
+                    created_at AS createdAt,
+                    updated_at AS updatedAt
+                FROM nominas_deducciones
+                WHERE activo = 1
+                ORDER BY created_at ASC
+            `;
+
+        return rows.map((row) => ({
+            ...row,
+            valor: row.valor !== null && row.valor !== undefined ? Number(row.valor) : 0,
+            activo: Boolean(row.activo),
+        }));
     }
 
     // 2c. Obtener última tasa de cambio BCV registrada (tabla tasas_cambio_bcv)

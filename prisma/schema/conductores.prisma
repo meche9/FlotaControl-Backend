@@ -52,9 +52,11 @@ model Conductor {
   tallaFranela  String? @map("talla_franela") @db.VarChar(10)
   tallaCalzado  String? @map("talla_calzado") @db.VarChar(10)
 
-  banco     String? @db.VarChar(100)
-  nroCuenta String? @map("nro_cuenta") @db.VarChar(30)
-  pagoMovil String? @map("pago_movil") @db.VarChar(30)
+  banco        String? @db.VarChar(100)
+  nroCuenta    String? @map("nro_cuenta") @db.VarChar(30)
+  pagoMovil    String? @map("pago_movil") @db.VarChar(30)
+  /// Porcentaje de retención ISLR (AR-I) del conductor
+  alicuotaIslr Decimal @default(0.00) @map("alicuota_ISLR") @db.Decimal(5, 2)
 
   estado             ConductorEstado @default(Activo)
   idVehiculoHabitual String?         @map("id_vehiculo_habitual") @db.VarChar(36)
@@ -70,5 +72,6 @@ model Conductor {
   nominasCalculos        NominaCalculo[]
   nominasCalculoDetalles NominaCalculoDetalle[]
 
+  @@index([idVehiculoHabitual], map: "conductores_id_vehiculo_habitual_fkey")
   @@map("conductores")
 }
