@@ -10,6 +10,8 @@ model Proforma {
   nroProforma      String   @map("nro_proforma") @db.VarChar(50)
   idCliente        String   @map("id_cliente") @db.VarChar(36)
   fechaFacturacion DateTime @map("fecha_facturacion") @db.Date
+  /// Número de factura asociada a la proforma
+  nroFactura       String?  @map("nro_factura") @db.VarChar(40)
   fechaDesdeViajes DateTime @map("fecha_desde_viajes") @db.Date
   fechaHastaViajes DateTime @map("fecha_hasta_viajes") @db.Date
   fechaRecepcion   DateTime @default(now()) @map("fecha_recepcion")
@@ -26,8 +28,9 @@ model Proforma {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
-  cliente  Cliente           @relation(fields: [idCliente], references: [idCliente])
+  cliente  Cliente           @relation(fields: [idCliente], references: [idCliente], onUpdate: Cascade, onDelete: Restrict, map: "proformas_id_cliente_fkey")
   detalles ProformaDetalle[]
 
+  @@index([idCliente], map: "proformas_id_cliente_fkey")
   @@map("proformas")
 }

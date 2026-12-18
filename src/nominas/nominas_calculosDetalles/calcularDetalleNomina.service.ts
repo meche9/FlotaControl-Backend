@@ -319,8 +319,24 @@ export class CalcularDetalleNominaService {
                     const alicuotaIslrConductor = this.toNumber(
                         viajesConductor[0]?.conductor?.alicuotaIslr,
                     );
+                    const cedulaIniciaConE = String(
+                        viajesConductor[0]?.conductor?.cedulaIdentidad ?? '',
+                    )
+                        .trim()
+                        .toUpperCase()
+                        .startsWith('E');
+                    const idDeduccionExcluidaCedulaE =
+                        '50e3186a-ee61-11f1-9590-5a40ff6b54b2';
 
                     for (const regla of deduccionesReglas) {
+                        if (
+                            cedulaIniciaConE &&
+                            String(regla.idDeducciones || '')
+                                .trim()
+                                .toLowerCase() === idDeduccionExcluidaCedulaE
+                        ) {
+                            continue;
+                        }
                         const valorRegla = this.toNumber(regla.valor);
                         const tipoRegla = String(regla.tipocalculo || '').toUpperCase();
                         const montoDed =
