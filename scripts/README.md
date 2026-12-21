@@ -30,3 +30,21 @@ sincroniza las tablas con `prisma/schema`.
 - Si un cambio **borraría datos** (quitar o renombrar columnas, cambiar tipos), Prisma lo rechaza,
   el backend no arranca y el script lo informa. En ese caso hay que ajustar el esquema o migrar
   los datos antes de volver a desplegar.
+
+## Despliegue seguro con respaldo (`despliegue/`)
+
+Para desplegar con verificación de datos se usan los scripts de `scripts/despliegue/`. Necesitan
+acceso SSH como `root` al VPS (no usan token de Coolify):
+
+```bash
+scripts/despliegue/estado.sh                     # qué commit de main falta desplegar
+scripts/despliegue/prueba.sh --backend <sha> --frontend <sha> --extractor <sha>
+                                                 # compila y muestra el SQL en seco
+scripts/despliegue/respaldo.sh antes-deploy-<sha>  # dump + foto de los datos
+scripts/despliegue/desplegar.sh extractor backend frontend
+scripts/despliegue/validar.sh                    # datos idénticos, logs y URLs
+```
+
+El procedimiento completo, con las reglas para no dañar datos, está en el skill
+`.claude/skills/desplegar-flotacontrol/SKILL.md` (copiado en `.agents/`, `.cursor/` y `.devin/`
+para otros agentes).
