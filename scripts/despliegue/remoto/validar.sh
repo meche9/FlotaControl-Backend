@@ -19,7 +19,7 @@ done
 echo "--- backend"
 B="$(contenedor "$BACK_UUID")"
 logs="$(docker logs "$B" 2>&1 | sed 's/\x1b\[[0-9;]*m//g')"
-grep -q "in sync with your Prisma schema" <<< "$logs" && echo "  esquema sincronizado" || falla "no se ve 'in sync with your Prisma schema' en los logs"
+grep -qE "in sync with (your|the) Prisma schema" <<< "$logs" && echo "  esquema sincronizado" || falla "los logs no muestran el esquema sincronizado con Prisma"
 grep -q "Nest application successfully started" <<< "$logs" && echo "  Nest iniciado" || falla "Nest no inició"
 grep -iE "data loss|ERROR" <<< "$logs" | tail -3 | sed 's/^/  log: /'
 docker exec "$B" node -e '
