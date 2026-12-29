@@ -40,10 +40,12 @@ model GuiaViaje {
   estadoOrden            GuiaOrdenEstado @default(Programado) @map("estado_orden")
   observaciones          String?         @db.Text
 
-  fechaCreacion      DateTime @default(now()) @map("fecha_creacion")
-  fechaActualizacion DateTime @default(now()) @updatedAt @map("fecha_actualizacion")
-  fisico             Boolean  @default(false) @map("fisico")
-  montoGasoil        Decimal? @default(0.00) @map("monto_gasoil") @db.Decimal(12, 2)
+  fechaCreacion      DateTime  @default(now()) @map("fecha_creacion")
+  fechaActualizacion DateTime  @default(now()) @updatedAt @map("fecha_actualizacion")
+  /// Fecha y hora en que se asigna un conductor al viaje (igual a fecha_actualizacion en ese momento)
+  prioridad          DateTime? @map("prioridad")
+  fisico             Boolean   @default(false) @map("fisico")
+  montoGasoil        Decimal?  @default(0.00) @map("monto_gasoil") @db.Decimal(12, 2)
 
   cliente        Cliente            @relation(fields: [idCliente], references: [idCliente], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_cliente_fkey")
   ruta           Ruta               @relation(fields: [idRuta], references: [idRuta], onUpdate: Cascade, onDelete: Restrict, map: "guias_viajes_id_ruta_fkey")

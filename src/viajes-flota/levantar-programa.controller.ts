@@ -66,6 +66,7 @@ export class LevantarProgramaController {
             idConductor: string | null;
             idVehiculoMotriz?: string | null;
             idAcoplado?: string | null;
+            actualizarPrioridad?: boolean;
         },
     ) {
         return await this.levantarProgramaService.asignarConductor(
@@ -73,6 +74,7 @@ export class LevantarProgramaController {
             body.idConductor,
             body.idVehiculoMotriz,
             body.idAcoplado,
+            body.actualizarPrioridad ?? true,
         );
     }
 
@@ -149,18 +151,36 @@ export class LevantarProgramaController {
     }
 
     @Patch('liberar-conductor/:idConductor')
-    async liberarConductor(@Param('idConductor') idConductor: string) {
-        return await this.levantarProgramaService.liberarConductor(idConductor);
+    async liberarConductor(
+        @Param('idConductor') idConductor: string,
+        @Body() body?: { actualizarPrioridad?: boolean },
+    ) {
+        return await this.levantarProgramaService.liberarConductor(
+            idConductor,
+            Boolean(body?.actualizarPrioridad),
+        );
     }
 
     @Patch('actualizar-observacion')
-    async actualizarObservacion(@Body() body: { idOrden: string; observaciones: string | null }) {
-        return await this.levantarProgramaService.actualizarObservacion(body.idOrden, body.observaciones);
+    async actualizarObservacion(
+        @Body() body: { idOrden: string; observaciones: string | null; actualizarPrioridad?: boolean },
+    ) {
+        return await this.levantarProgramaService.actualizarObservacion(
+            body.idOrden,
+            body.observaciones,
+            Boolean(body.actualizarPrioridad),
+        );
     }
 
     @Patch('actualizar-fisico')
-    async actualizarFisico(@Body() body: { idOrden: string; fisico: boolean }) {
-        return await this.levantarProgramaService.actualizarFisico(body.idOrden, body.fisico);
+    async actualizarFisico(
+        @Body() body: { idOrden: string; fisico: boolean; actualizarPrioridad?: boolean },
+    ) {
+        return await this.levantarProgramaService.actualizarFisico(
+            body.idOrden,
+            body.fisico,
+            Boolean(body.actualizarPrioridad),
+        );
     }
 
     @Patch('actualizar-anticipo')
@@ -194,7 +214,13 @@ export class LevantarProgramaController {
     }
 
     @Patch('cancelar-viaje')
-    async cancelarViaje(@Body() body: { idOrden: string; observacion?: string }) {
-        return await this.levantarProgramaService.cancelarViaje(body.idOrden, body.observacion);
+    async cancelarViaje(
+        @Body() body: { idOrden: string; observacion?: string; actualizarPrioridad?: boolean },
+    ) {
+        return await this.levantarProgramaService.cancelarViaje(
+            body.idOrden,
+            body.observacion,
+            Boolean(body.actualizarPrioridad),
+        );
     }
 }

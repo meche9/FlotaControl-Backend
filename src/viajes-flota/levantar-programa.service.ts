@@ -713,6 +713,9 @@ export class LevantarProgramaService {
                 }
             }
 
+            const idConductorInicial = trip.idConductor || null;
+            const fechaAsignacionInicial = idConductorInicial ? new Date() : null;
+
             // Inserción en guias_viajes respetando el schema Prisma
             const guiaCreada = await this.prisma.guiaViaje.create({
                 data: {
@@ -723,7 +726,7 @@ export class LevantarProgramaService {
                     idPuntoDestino: idPuntoDestino!,
                     idVehiculoMotriz,
                     idAcoplado,
-                    idConductor: trip.idConductor || null,
+                    idConductor: idConductorInicial,
                     fechaProgramadaCarga: fechaCarga,
                     fechaSalidaReal: null,
                     fechaEntregaEstimada: fechaEntrega,
@@ -736,6 +739,14 @@ export class LevantarProgramaService {
                     fechaFacturacion: null,
                     nroFactura: null,
                     estadoOrden: 'Programado',
+                    ...(fechaAsignacionInicial
+                        ? {
+                            fechaActualizacion: fechaAsignacionInicial,
+                            prioridad: fechaAsignacionInicial,
+                        }
+                        : {
+                            prioridad: null,
+                        }),
                     fisico: Boolean(trip.fisico ?? false),
                     observaciones: (() => {
                         let obs = trip.observacion ?? trip.observaciones;
@@ -756,6 +767,7 @@ export class LevantarProgramaService {
                     montoGasoil: true,
                     fechaProgramadaCarga: true,
                     observaciones: true,
+                    prioridad: true,
                     fisico: true,
                 },
             });
@@ -902,17 +914,31 @@ export class LevantarProgramaService {
         idConductor: string | null,
         idVehiculoMotrizParam?: string | null,
         idAcopladoParam?: string | null,
+        actualizarPrioridad = true,
     ) {
         if (!idOrden) {
             throw new HttpException('idOrden es requerido', HttpStatus.BAD_REQUEST);
         }
 
+        const guiaActual = await this.prisma.guiaViaje.findUnique({
+            where: { idOrden },
+            select: {
+                idConductor: true,
+                prioridad: true,
+            },
+        });
+
+        if (!guiaActual) {
+            throw new HttpException('Orden de viaje no encontrada', HttpStatus.NOT_FOUND);
+        }
+
+        const nuevoIdConductor = idConductor || null;
         let idVehiculoMotriz: string | null = null;
         let idAcoplado: string | null = null;
 
-        if (idConductor) {
+        if (nuevoIdConductor) {
             const conductor = await this.prisma.conductor.findUnique({
-                where: { idConductor },
+                where: { idConductor: nuevoIdConductor },
                 select: {
                     idVehiculoHabitual: true,
                     vehiculoHabitual: {
@@ -924,7 +950,7 @@ export class LevantarProgramaService {
                 },
             });
             if (!conductor) {
-                throw new HttpException(`El conductor con ID '${idConductor}' no existe en la base de datos`, HttpStatus.BAD_REQUEST);
+                throw new HttpException(`El conductor con ID '${nuevoIdConductor}' no existe en la base de datos`, HttpStatus.BAD_REQUEST);
             }
             idVehiculoMotriz = conductor.idVehiculoHabitual || idVehiculoMotrizParam || null;
             idAcoplado = conductor.vehiculoHabitual?.idAcopladoActual || idAcopladoParam || null;
@@ -938,14 +964,28 @@ export class LevantarProgramaService {
             }
         }
 
+        const dataUpdate: {
+            idConductor: string | null;
+            idVehiculoMotriz: string | null;
+            idAcoplado: string | null;
+            fechaActualizacion?: Date;
+            prioridad?: Date | null;
+        } = {
+            idConductor: nuevoIdConductor,
+            idVehiculoMotriz,
+            idAcoplado,
+        };
+
+        if (actualizarPrioridad) {
+            const ahora = new Date();
+            dataUpdate.fechaActualizacion = ahora;
+            dataUpdate.prioridad = ahora;
+        }
+
         try {
             return await this.prisma.guiaViaje.update({
                 where: { idOrden },
-                data: {
-                    idConductor: idConductor || null,
-                    idVehiculoMotriz,
-                    idAcoplado,
-                },
+                data: dataUpdate,
                 include: {
                     conductor: {
                         include: {
@@ -967,10 +1007,12 @@ export class LevantarProgramaService {
     /**
      * Libera todas las asignaciones programadas de un conductor específico.
      */
-    async liberarConductor(idConductor: string) {
+    async liberarConductor(idConductor: string, actualizarPrioridad = false) {
         if (!idConductor) {
             throw new HttpException('idConductor es requerido', HttpStatus.BAD_REQUEST);
         }
+
+        const ahora = actualizarPrioridad ? new Date() : null;
 
         const resultado = await this.prisma.guiaViaje.updateMany({
             where: {
@@ -981,24 +1023,45 @@ export class LevantarProgramaService {
                 idConductor: null,
                 idVehiculoMotriz: null,
                 idAcoplado: null,
+                ...(actualizarPrioridad && ahora
+                    ? {
+                        fechaActualizacion: ahora,
+                        prioridad: ahora,
+                    }
+                    : {}),
             },
         });
 
-        return { count: resultado.count };
+        return {
+            count: resultado.count,
+            ...(ahora ? { prioridad: ahora } : {}),
+        };
     }
 
     /**
      * Actualiza las observaciones de una orden de viaje en guias_viajes.
      */
-    async actualizarObservacion(idOrden: string, observaciones: string | null) {
+    async actualizarObservacion(
+        idOrden: string,
+        observaciones: string | null,
+        actualizarPrioridad = false,
+    ) {
         if (!idOrden) {
             throw new HttpException('idOrden es requerido', HttpStatus.BAD_REQUEST);
         }
+
+        const ahora = actualizarPrioridad ? new Date() : null;
 
         return await this.prisma.guiaViaje.update({
             where: { idOrden },
             data: {
                 observaciones: observaciones && String(observaciones).trim() ? String(observaciones).trim().slice(0, 500) : null,
+                ...(actualizarPrioridad && ahora
+                    ? {
+                        fechaActualizacion: ahora,
+                        prioridad: ahora,
+                    }
+                    : {}),
             },
         });
     }
@@ -1006,7 +1069,11 @@ export class LevantarProgramaService {
     /**
      * Cancela una orden de viaje en guias_viajes estableciendo estadoOrden a Cancelado y guardando observación.
      */
-    async cancelarViaje(idOrden: string, observacion?: string) {
+    async cancelarViaje(
+        idOrden: string,
+        observacion?: string,
+        actualizarPrioridad = false,
+    ) {
         if (!idOrden) {
             throw new HttpException('idOrden es requerido', HttpStatus.BAD_REQUEST);
         }
@@ -1025,6 +1092,8 @@ export class LevantarProgramaService {
             ? `${obsMotivo} | Previo: ${obsActual}`.slice(0, 500)
             : obsMotivo.slice(0, 500);
 
+        const ahora = actualizarPrioridad ? new Date() : null;
+
         return await this.prisma.guiaViaje.update({
             where: { idOrden },
             data: {
@@ -1033,6 +1102,12 @@ export class LevantarProgramaService {
                 idConductor: null,
                 idVehiculoMotriz: null,
                 idAcoplado: null,
+                ...(actualizarPrioridad && ahora
+                    ? {
+                        fechaActualizacion: ahora,
+                        prioridad: ahora,
+                    }
+                    : {}),
             },
         });
     }
@@ -1040,7 +1115,11 @@ export class LevantarProgramaService {
     /**
      * Actualiza el estado fisico de una orden de viaje en guias_viajes (documento fisico recibido).
      */
-    async actualizarFisico(idOrden: string, fisico: boolean) {
+    async actualizarFisico(
+        idOrden: string,
+        fisico: boolean,
+        actualizarPrioridad = false,
+    ) {
         if (!idOrden) {
             throw new HttpException('idOrden es requerido', HttpStatus.BAD_REQUEST);
         }
@@ -1054,10 +1133,18 @@ export class LevantarProgramaService {
             throw new HttpException(`La orden de viaje con ID '${idOrden}' no existe.`, HttpStatus.NOT_FOUND);
         }
 
+        const ahora = actualizarPrioridad ? new Date() : null;
+
         return await this.prisma.guiaViaje.update({
             where: { idOrden },
             data: {
                 fisico: Boolean(fisico),
+                ...(actualizarPrioridad && ahora
+                    ? {
+                        fechaActualizacion: ahora,
+                        prioridad: ahora,
+                    }
+                    : {}),
             },
         });
     }
@@ -1332,6 +1419,8 @@ export class LevantarProgramaService {
             ? `${retObsTag} ${obsLimpia}`
             : `${retObsTag} Plancha de Retorno (Guía Inicial: ${guiaOriginal.nroTransporte || guiaOriginal.idOrden})`;
 
+        const fechaAsignacionRetorno = guiaOriginal.prioridad ?? null;
+
         return await this.prisma.guiaViaje.create({
             data: {
                 nroTransporte: nroTrim,
@@ -1354,6 +1443,14 @@ export class LevantarProgramaService {
                 fechaFacturacion: null,
                 nroFactura: null,
                 estadoOrden: 'Programado',
+                ...(fechaAsignacionRetorno
+                    ? {
+                        fechaActualizacion: fechaAsignacionRetorno,
+                        prioridad: fechaAsignacionRetorno,
+                    }
+                    : {
+                        prioridad: null,
+                    }),
                 fisico: false,
                 observaciones: finalObs,
             },
